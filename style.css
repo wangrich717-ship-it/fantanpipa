@@ -669,3 +669,5 @@ body[data-scene-variant="2"] #dancer-img{ transform:rotate(-2deg); }
 @media (prefers-reduced-motion: reduce){
   #bg, .zj-a, .zj-b, .btn-primary{ animation:none !important; }
 }
+
+.author-credit{ display:inline-block; margin-top:8px; color:var(--paper-dim); letter-spacing:.06em; }
