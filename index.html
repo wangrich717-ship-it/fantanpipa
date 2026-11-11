@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<title>反弹琵琶 · 敦煌乐舞</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<!-- 洞窟背景层 -->
+<div id="bg" aria-hidden="true"></div>
+<div id="bg-vignette" aria-hidden="true"></div>
+
+<!-- 飞天舞者 -->
+<div id="dancer" aria-hidden="true">
+  <img id="dancer-img" src="assets/feitian.webp" alt="">
+</div>
+
+<!-- 主画布 -->
+<canvas id="stage"></canvas>
+
+<!-- ============ 标题屏 ============ -->
+<section id="screen-title" class="screen active">
+  <div class="zaojing" aria-hidden="true">
+    <svg viewBox="0 0 400 400" class="zj zj-a">
+      <g fill="none" stroke="currentColor" stroke-width="1">
+        <circle cx="200" cy="200" r="196"/>
+        <circle cx="200" cy="200" r="150"/>
+        <rect x="60" y="60" width="280" height="280"/>
+        <rect x="60" y="60" width="280" height="280" transform="rotate(45 200 200)"/>
+      </g>
+    </svg>
+    <svg viewBox="0 0 400 400" class="zj zj-b">
+      <g fill="none" stroke="currentColor" stroke-width="0.8">
+        <circle cx="200" cy="200" r="105"/>
+        <g id="petals"></g>
+      </g>
+    </svg>
+  </div>
+
+  <header class="title-block">
+    <p class="latin-tag">MOGAO GROTTOES · DUNHUANG</p>
+    <h1 class="game-title">反弹琵琶</h1>
+    <p class="title-sub">敦 煌 乐 舞</p>
+    <p class="title-lore">藏经洞出土的琵琶古谱，沉睡了千年。<br>今夜灯起，请你将它重新弹响。</p>
+    <button id="btn-enter" class="btn-primary">入 窟</button>
+    <p class="title-hint">键盘 D · F · J · K ／ 触屏点按</p>
+  </header>
+  <footer class="foot-note">乐谱依敦煌琵琶谱意象重构 · 非原谱译奏</footer>
+</section>
+
+<!-- ============ 选曲屏 ============ -->
+<section id="screen-select" class="screen">
+  <div id="cave-detail" class="select-step" aria-hidden="true">
+    <header class="select-head detail-head">
+      <h2 id="detail-title" class="select-title">反 弹 琵 琶</h2>
+      <p class="select-sub">挑战模式 · 默认速度 · 演奏结束显示得分</p>
+      <div class="inst-row" id="inst-row"><!-- 由 game.js 渲染音色 --></div>
+    </header>
+    <div class="song-list cave-map" aria-label="当前洞窟曲目"><!-- 由 game.js 按默认 BPM 分窟渲染 --></div>
+    <button id="btn-back-caves" class="btn-ghost">返回首页</button>
+  </div>
+</section>
+
+<!-- ============ 游戏 HUD ============ -->
+<div id="hud">
+  <div class="hud-left">
+    <p id="hud-song" class="hud-song">倾杯乐</p>
+    <button id="hud-tempo" class="hud-cave" aria-expanded="false">莫高窟 · <span id="hud-bpm">72</span> BPM</button>
+    <div id="tempo-panel" class="tempo-panel" aria-hidden="true">
+      <button id="tempo-down" type="button" aria-label="降低 BPM">−</button>
+      <output id="tempo-value">100%</output>
+      <button id="tempo-up" type="button" aria-label="提高 BPM">＋</button>
+    </div>
+  </div>
+  <div class="hud-right">
+    <p id="hud-score-label" class="hud-score-label">SCORE</p>
+    <p id="hud-score">0</p>
+  </div>
+  <button id="btn-quit" class="btn-quit">返回</button>
+  <div id="hud-combo">
+    <span id="combo-num">0</span>
+    <span class="combo-label">连 击</span>
+  </div>
+</div>
+
+<!-- 触屏引导 -->
+<div id="touch-hint">音符落至金弦时 · 点按同列轨道</div>
+
+<!-- ============ 结算屏 ============ -->
+<section id="screen-result" class="screen">
+  <div class="result-wrap">
+    <div id="seal" class="seal"><span id="seal-text">妙音</span></div>
+    <p id="result-flavor" class="result-flavor">妙音绕梁</p>
+
+    <dl class="result-stats">
+      <div class="stat"><dt>妙</dt><dd id="st-perfect">0</dd></div>
+      <div class="stat"><dt>善</dt><dd id="st-good">0</dd></div>
+      <div class="stat"><dt>失</dt><dd id="st-miss">0</dd></div>
+      <div class="stat"><dt>最大连击</dt><dd id="st-maxcombo">0</dd></div>
+      <div class="stat"><dt id="st-score-label">得分</dt><dd id="st-score">0</dd></div>
+      <div class="stat"><dt>准度</dt><dd id="st-acc">0%</dd></div>
+    </dl>
+
+    <div class="result-actions">
+      <button id="btn-next-song" class="btn-primary">下一首</button>
+      <button id="btn-retry" class="btn-ghost">再奏一曲</button>
+      <button id="btn-toselect" class="btn-ghost">换 曲</button>
+    </div>
+  </div>
+</section>
+
+<script src="game.js"></script>
+</body>
+</html>
