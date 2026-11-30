@@ -834,7 +834,8 @@ const Audio2 = {
       konghou: { damping:0.9983, cutoff:2750, body:650,  bodyGain:1.7,  attack:0.020, bridgeGain:0 },
       zheng:   { damping:0.9975, cutoff:5200, body:1250, bodyGain:1.3,  attack:0.004, bridgeGain:0.16 }
     }[profileName];
-    const bufferDuration = Math.max(1.9, Math.min(LOW_MEMORY ? 3.4 : 4.7, dur + 0.42));
+    // Use one reusable tail per pitch; note envelopes still control audible duration.
+    const bufferDuration = LOW_MEMORY ? 3.4 : 4.7;
     const source = this.ctx.createBufferSource();
     source.buffer = this.ksBuffer(freq, tone.damping, bufferDuration, profileName);
     const low = this.ctx.createBiquadFilter();
@@ -1080,7 +1081,7 @@ let laneX = [0,0,0,0], laneW = 0, judgeY = 0, topY = 0;
 
 function resize(){
   W = window.innerWidth; H = window.innerHeight;
-  const rawDpr = Math.min(2, window.devicePixelRatio || 1);
+  const rawDpr = Math.min(W <= 760 ? 1.5 : 2, window.devicePixelRatio || 1);
   const safeDpr = Math.sqrt(MAX_CANVAS_PIXELS / Math.max(1, W * H));
   DPR = Math.max(0.5, Math.min(rawDpr, safeDpr));
   canvas.width = Math.max(1, Math.round(W * DPR));
@@ -1290,6 +1291,7 @@ function updateHUD(){
    渲染主循环
    ============================================================ */
 let lastFrame = performance.now();
+let lastDancerFilterEnergy = -1;
 function frame(now){
   const dt = Math.min(0.05, (now - lastFrame) / 1000);
   lastFrame = now;
@@ -1468,7 +1470,11 @@ function frame(now){
   dancer.style.transform = mobile
     ? `translate(50%,-50%) rotate(${sway}deg) translateY(${bob}px) scale(${1 + e * 0.05})`
     : `translateY(-52%) rotate(${sway}deg) translateY(${bob}px) scale(${1 + e * 0.05})`;
-  dancer.style.filter = `brightness(${0.72 + e * 0.4}) saturate(${0.82 + e * 0.35})`;
+  // Updating an image filter every frame forces unnecessary raster work on phones.
+  if (Math.abs(e - lastDancerFilterEnergy) >= 0.04){
+    dancer.style.filter = `brightness(${0.72 + e * 0.4}) saturate(${0.82 + e * 0.35})`;
+    lastDancerFilterEnergy = e;
+  }
   el('combo-num').style.transform = `scale(${G.comboScale})`;
 
   requestAnimationFrame(frame);
@@ -1533,8 +1539,6 @@ function startSong(idx){
   const begin = () => {
     G.useAudioClock = !!actx && actx.state === 'running';
     if (G.useAudioClock && !isWindVoice(G.voice)) Audio2.startDrone(196.0);
-    G.perfT0 = performance.now();
-    G.startTime = (G.useAudioClock && actx ? actx.currentTime : 0) + 0.35;
     // 轨道与音高分离：lane 管操作，freq 管旋律。
     G.notes = G.song.chart.map((n, i) => ({
       t: noteT(n[0]), lane: n[1], freq: melodyFrequency(G.song, n, i),
@@ -1546,21 +1550,24 @@ function startSong(idx){
       pipa:    [[1, 0.9962]],
       ruan:    [[1, 0.9972], [0.5, 0.9965]],
     }[G.voice];
-    if (PW && G.useAudioClock){
+    if (PW && actx){
       const preloadFreqs = [];
       G.notes.forEach(note => {
-        if (preloadFreqs.length < 4 && preloadFreqs.indexOf(note.freq) < 0) preloadFreqs.push(note.freq);
+        if (preloadFreqs.indexOf(note.freq) < 0) preloadFreqs.push(note.freq);
       });
       preloadFreqs.forEach(f => PW.forEach(([m, d]) => Audio2.ksBuffer(f * m, d)));
     }
-    if (G.useAudioClock && ['guqin','konghou','zheng'].indexOf(G.voice) >= 0){
+    if (actx && ['guqin','konghou','zheng'].indexOf(G.voice) >= 0){
       const bufferedFreqs = [];
       const damping = { guqin:0.9978, konghou:0.9983, zheng:0.9975 }[G.voice];
       G.notes.forEach(note => {
-        if (bufferedFreqs.length < 4 && bufferedFreqs.indexOf(note.freq) < 0) bufferedFreqs.push(note.freq);
+        if (bufferedFreqs.indexOf(note.freq) < 0) bufferedFreqs.push(note.freq);
       });
-      bufferedFreqs.forEach(freq => Audio2.ksBuffer(fitVoiceFrequency(G.voice, freq), damping, LOW_MEMORY ? 2.5 : 3.2, G.voice));
+      bufferedFreqs.forEach(freq => Audio2.ksBuffer(fitVoiceFrequency(G.voice, freq), damping, LOW_MEMORY ? 3.4 : 4.7, G.voice));
     }
+    // Establish the clock after synthesis so preparation cannot consume the lead-in.
+    G.perfT0 = performance.now();
+    G.startTime = (G.useAudioClock && actx ? actx.currentTime : 0) + 0.35;
     G.events = buildEvents(G.song);
     clearInterval(G.schedTimer);
     G.schedTimer = setInterval(schedulerTick, 28);

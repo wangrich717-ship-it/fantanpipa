@@ -56,7 +56,7 @@ button{ font-family:inherit; color:inherit; background:none; border:none; cursor
   width:min(38vh, 30vw);
   transform:translateY(-52%);
   pointer-events:none; z-index:3;
-  will-change:transform, filter;
+  will-change:transform;
 }
 #dancer-img{
   width:100%; display:block;
@@ -671,3 +671,6 @@ body[data-scene-variant="2"] #dancer-img{ transform:rotate(-2deg); }
 }
 
 .author-credit{ display:inline-block; margin-top:8px; color:var(--paper-dim); letter-spacing:.06em; }
+
+/* Keep decorative background movement off the play-time rendering budget. */
+body[data-state="play"] #bg{ animation-play-state:paused; }
