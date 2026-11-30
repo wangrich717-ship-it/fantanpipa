@@ -596,7 +596,7 @@ body[data-scene-variant="2"] #dancer-img{ transform:rotate(-2deg); }
 @media (max-width:760px) and (min-height:461px){
   body[data-state="play"] .hud-left,
   body[data-state="play"] .hud-right{
-    top:max(74px,calc(env(safe-area-inset-top) + 48px));
+    top:max(16px,calc(env(safe-area-inset-top) + 12px));
   }
   body[data-state="play"] .hud-left{
     left:4vw;
