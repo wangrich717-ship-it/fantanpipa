@@ -606,6 +606,16 @@ const Audio2 = {
     return resumed && typeof resumed.catch === 'function' ? resumed.catch(() => {}) : Promise.resolve();
   },
 
+  resetPlayback(){
+    this.stopDrone();
+    if (!this.ctx || !this.bus) return;
+    // Disconnect already scheduled notes as well as their remaining tails.
+    this.bus.disconnect();
+    this.bus = this.ctx.createGain();
+    this.bus.gain.value = 1;
+    this.bus.connect(this.master);
+  },
+
   resolveSoundDuration(value, shortDuration, longDuration, maximum = 4.6){
     if (typeof value === 'number' && isFinite(value)) return Math.max(0.18, Math.min(maximum, value));
     return value ? longDuration : shortDuration;
@@ -1503,14 +1513,27 @@ function setSongScene(song){
   }
 }
 
+let countdownTimer = null;
+let songRun = 0;
+function cancelSongCountdown(){
+  songRun++;
+  clearTimeout(countdownTimer);
+  countdownTimer = null;
+  el('song-countdown').hidden = true;
+}
 function startSong(idx){
+  cancelSongCountdown();
+  const run = songRun;
+  clearInterval(G.schedTimer);
+  Audio2.resetPlayback();
   idx = Math.max(0, Math.min(SONGS.length - 1, Number(idx) || 0));
   G.mode = 'challenge';
   G.songIndex = idx;
   G.song = SONGS[idx];
   tempoScale = G.mode === 'challenge' ? 1 : (tempoBySong[idx] || 1);
   G.voice = (typeof instSel !== 'undefined' && instSel !== 'orig') ? instSel : G.song.voice;
-  G.state = 'play';
+  G.state = 'countdown';
+  G.notes = []; G.events = [];
   G.score = 0; G.combo = 0; G.maxCombo = 0;
   G.nP = 0; G.nG = 0; G.nM = 0;
   G.particles = []; G.popups = []; G.ended = false; G.evPtr = 0;
@@ -1525,20 +1548,17 @@ function startSong(idx){
   updateHUD();
   showScreen(null);
 
-  /* 触屏引导：开局提示一次 */
-  const th = el('touch-hint');
+  el('song-countdown').hidden = false;
+  el('countdown-number').textContent = '3';
   clearTimeout(G.hintTimer);
-  th.classList.remove('show');
-  if (window.matchMedia && matchMedia('(pointer: coarse)').matches){
-    th.classList.add('show');
-    G.hintTimer = setTimeout(() => th.classList.remove('show'), 4200);
-  }
+  el('touch-hint').classList.remove('show');
 
   Audio2.init(); Audio2.resume();
   const actx = Audio2.ctx;
   const begin = () => {
+    if (run !== songRun || G.state !== 'countdown') return;
+    G.startTime = 0;
     G.useAudioClock = !!actx && actx.state === 'running';
-    if (G.useAudioClock && !isWindVoice(G.voice)) Audio2.startDrone(196.0);
     // 轨道与音高分离：lane 管操作，freq 管旋律。
     G.notes = G.song.chart.map((n, i) => ({
       t: noteT(n[0]), lane: n[1], freq: melodyFrequency(G.song, n, i),
@@ -1565,12 +1585,36 @@ function startSong(idx){
       });
       bufferedFreqs.forEach(freq => Audio2.ksBuffer(fitVoiceFrequency(G.voice, freq), damping, LOW_MEMORY ? 3.4 : 4.7, G.voice));
     }
-    // Establish the clock after synthesis so preparation cannot consume the lead-in.
-    G.perfT0 = performance.now();
-    G.startTime = (G.useAudioClock && actx ? actx.currentTime : 0) + 0.35;
-    G.events = buildEvents(G.song);
-    clearInterval(G.schedTimer);
-    G.schedTimer = setInterval(schedulerTick, 28);
+    let remaining = 3;
+    const tick = () => {
+      if (run !== songRun || G.state !== 'countdown') return;
+      if (--remaining > 0){
+        el('countdown-number').textContent = String(remaining);
+        countdownTimer = setTimeout(tick, 1000);
+        return;
+      }
+      countdownTimer = null;
+      el('song-countdown').hidden = true;
+      G.useAudioClock = !!actx && actx.state === 'running';
+      G.perfT0 = performance.now();
+      G.startTime = (G.useAudioClock && actx ? actx.currentTime : 0) + 0.35;
+      // Prepared notes used a zero origin. Shift them with the fresh music clock.
+      G.notes.forEach(note => { note.t += G.startTime; });
+      G.events = buildEvents(G.song);
+      G.state = 'play';
+      if (G.useAudioClock && !isWindVoice(G.voice)) Audio2.startDrone(196.0);
+      /* 触屏引导：开局提示一次 */
+      const th = el('touch-hint');
+      clearTimeout(G.hintTimer);
+      th.classList.remove('show');
+      if (window.matchMedia && matchMedia('(pointer: coarse)').matches){
+        th.classList.add('show');
+        G.hintTimer = setTimeout(() => th.classList.remove('show'), 4200);
+      }
+
+      G.schedTimer = setInterval(schedulerTick, 28);
+    };
+    countdownTimer = setTimeout(tick, 1000);
   };
   /* iOS Safari 的 resume() 是异步的：等上下文真正 running 再开局，
      最多等 0.5 秒，超时则以无声备用时钟运行（保证可玩）。
@@ -1619,8 +1663,12 @@ function finishSong(){
    输入与界面事件
    ============================================================ */
 function quitToSelect(){
+  cancelSongCountdown();
   clearInterval(G.schedTimer);
-  Audio2.stopDrone();
+  clearTimeout(G.hintTimer);
+  el('touch-hint').classList.remove('show');
+  Audio2.resetPlayback();
+  G.notes = []; G.events = []; G.evPtr = 0;
   setTempoPanel(false);
   G.state = 'select';
   showScreen('screen-select');
