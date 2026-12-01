@@ -11,7 +11,7 @@ const LANE_KEYS   = ['D', 'F', 'J', 'K'];
 const KEY_MAP     = { KeyD:0, KeyF:1, KeyJ:2, KeyK:3 };
 
 const WIN_PERFECT = 0.07, WIN_GOOD = 0.15;
-const MAX_CANVAS_PIXELS = 2500000;
+const MAX_CANVAS_PIXELS = 1200000;
 const LOW_MEMORY = typeof navigator.deviceMemory === 'number' && navigator.deviceMemory <= 2;
 const MAX_AUDIO_CACHE = LOW_MEMORY ? 16 : 36;
 
@@ -1088,12 +1088,14 @@ const canvas = document.getElementById('stage');
 const ctx2d = canvas.getContext('2d');
 let W = 0, H = 0, DPR = 1;
 let laneX = [0,0,0,0], laneW = 0, judgeY = 0, topY = 0;
+const noteSpriteCache = new Map();
 
 function resize(){
   W = window.innerWidth; H = window.innerHeight;
   const rawDpr = Math.min(W <= 760 ? 1.5 : 2, window.devicePixelRatio || 1);
   const safeDpr = Math.sqrt(MAX_CANVAS_PIXELS / Math.max(1, W * H));
-  DPR = Math.max(0.5, Math.min(rawDpr, safeDpr));
+  // Do not impose a DPR floor: 4K/8K panels must still respect the pixel budget.
+  DPR = Math.min(rawDpr, safeDpr);
   canvas.width = Math.max(1, Math.round(W * DPR));
   canvas.height = Math.max(1, Math.round(H * DPR));
   canvas.style.width = W + 'px'; canvas.style.height = H + 'px';
@@ -1105,6 +1107,14 @@ function resize(){
   judgeY = H * 0.82;
   const portraitMobile = W <= 760 && H > 460;
   topY = portraitMobile ? Math.max(136, H * 0.16) : H * 0.08;
+  noteSpriteCache.clear();
+  for (let lane = 0; lane < 4; lane++){
+    getNoteSprite(lane, false);
+    getNoteSprite(lane, true);
+  }
+  const largeTouch = W > 1000 && (navigator.maxTouchPoints > 0 ||
+    (window.matchMedia && matchMedia('(pointer: coarse)').matches));
+  document.body.classList.toggle('large-touch-screen', !!largeTouch);
 }
 window.addEventListener('resize', resize);
 resize();
@@ -1114,27 +1124,57 @@ document.body.classList.toggle('low-performance', LOW_MEMORY);
 /* ============================================================
    音符形状 —— 莲瓣 · 星子 · 云珠 · 弦月
    ============================================================ */
-function drawNoteShape(lane, r){
-  ctx2d.beginPath();
+function drawNoteShape(lane, r, context = ctx2d){
+  context.beginPath();
   if (lane === 0){ // 莲瓣
-    ctx2d.moveTo(0, -r);
-    ctx2d.bezierCurveTo(r * 0.92, -r * 0.35, r * 0.62, r * 0.85, 0, r);
-    ctx2d.bezierCurveTo(-r * 0.62, r * 0.85, -r * 0.92, -r * 0.35, 0, -r);
+    context.moveTo(0, -r);
+    context.bezierCurveTo(r * 0.92, -r * 0.35, r * 0.62, r * 0.85, 0, r);
+    context.bezierCurveTo(-r * 0.62, r * 0.85, -r * 0.92, -r * 0.35, 0, -r);
   } else if (lane === 1){ // 星子（四角星）
-    ctx2d.moveTo(0, -r);
-    ctx2d.quadraticCurveTo(r * 0.16, -r * 0.16, r, 0);
-    ctx2d.quadraticCurveTo(r * 0.16, r * 0.16, 0, r);
-    ctx2d.quadraticCurveTo(-r * 0.16, r * 0.16, -r, 0);
-    ctx2d.quadraticCurveTo(-r * 0.16, -r * 0.16, 0, -r);
+    context.moveTo(0, -r);
+    context.quadraticCurveTo(r * 0.16, -r * 0.16, r, 0);
+    context.quadraticCurveTo(r * 0.16, r * 0.16, 0, r);
+    context.quadraticCurveTo(-r * 0.16, r * 0.16, -r, 0);
+    context.quadraticCurveTo(-r * 0.16, -r * 0.16, 0, -r);
   } else if (lane === 2){ // 云珠（实心珠 + 外环）
-    ctx2d.arc(0, 0, r * 0.62, 0, Math.PI * 2);
-    ctx2d.moveTo(r, 0);
-    ctx2d.arc(0, 0, r, 0, Math.PI * 2, true);
+    context.arc(0, 0, r * 0.62, 0, Math.PI * 2);
+    context.moveTo(r, 0);
+    context.arc(0, 0, r, 0, Math.PI * 2, true);
   } else { // 弦月
-    ctx2d.arc(0, 0, r, -Math.PI * 0.62, Math.PI * 0.62, false);
-    ctx2d.arc(r * 0.42, 0, r * 0.76, Math.PI * 0.52, -Math.PI * 0.52, true);
+    context.arc(0, 0, r, -Math.PI * 0.62, Math.PI * 0.62, false);
+    context.arc(r * 0.42, 0, r * 0.76, Math.PI * 0.52, -Math.PI * 0.52, true);
   }
-  ctx2d.closePath();
+  context.closePath();
+}
+
+// Eight reusable sprites preserve the note silhouettes, gradients and halos.
+function getNoteSprite(lane, long){
+  const key = lane + ':' + (long ? 1 : 0);
+  if (noteSpriteCache.has(key)) return noteSpriteCache.get(key);
+  const radius = laneW * 0.19 * (long ? 1.22 : 1);
+  const half = Math.ceil(radius * 1.5 + 34);
+  const size = half * 2;
+  const scale = Math.min(2, Math.max(1, DPR));
+  const sprite = document.createElement('canvas');
+  sprite.width = sprite.height = Math.ceil(size * scale);
+  const context = sprite.getContext('2d');
+  context.setTransform(scale, 0, 0, scale, half * scale, half * scale);
+  context.shadowColor = LANE_COLORS[lane];
+  context.shadowBlur = 16;
+  const gradient = context.createRadialGradient(0, -radius * 0.3, radius * 0.1, 0, 0, radius * 1.15);
+  gradient.addColorStop(0, LANE_LIGHT[lane]);
+  gradient.addColorStop(1, LANE_COLORS[lane]);
+  context.fillStyle = gradient;
+  drawNoteShape(lane, radius, context);
+  lane === 2 ? context.fill('evenodd') : context.fill();
+  if (long){
+    context.globalAlpha = 0.5;
+    context.strokeStyle = LANE_LIGHT[lane]; context.lineWidth = 1;
+    context.beginPath(); context.arc(0, 0, radius * 1.5, 0, Math.PI * 2); context.stroke();
+  }
+  const result = { image:sprite, half, size:sprite.width / scale };
+  noteSpriteCache.set(key, result);
+  return result;
 }
 
 /* ============================================================
@@ -1401,25 +1441,12 @@ function frame(now){
         }
         const sway = Math.sin(prog * 5.2 + n.lane * 1.7) * 7 * (1 - prog * 0.4);
         const x = laneX[n.lane] + sway;
-        const r = laneW * 0.19 * (n.long ? 1.22 : 1);
         ctx2d.save();
         ctx2d.translate(x, y);
         ctx2d.rotate(sway * 0.02);
         ctx2d.globalAlpha = alpha * Math.min(1, prog * 4 + 0.25);
-        ctx2d.shadowColor = LANE_COLORS[n.lane];
-        ctx2d.shadowBlur = 16;
-        const ng = ctx2d.createRadialGradient(0, -r * 0.3, r * 0.1, 0, 0, r * 1.15);
-        ng.addColorStop(0, LANE_LIGHT[n.lane]);
-        ng.addColorStop(1, LANE_COLORS[n.lane]);
-        ctx2d.fillStyle = ng;
-        drawNoteShape(n.lane, r);
-        n.lane === 2 ? ctx2d.fill('evenodd') : ctx2d.fill();
-        if (n.long){ // 长音光晕
-          ctx2d.globalAlpha *= 0.5;
-          ctx2d.strokeStyle = LANE_LIGHT[n.lane];
-          ctx2d.lineWidth = 1;
-          ctx2d.beginPath(); ctx2d.arc(0, 0, r * 1.5, 0, Math.PI * 2); ctx2d.stroke();
-        }
+        const sprite = getNoteSprite(n.lane, n.long);
+        ctx2d.drawImage(sprite.image, -sprite.half, -sprite.half, sprite.size, sprite.size);
         ctx2d.restore();
       }
     }

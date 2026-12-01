@@ -681,3 +681,9 @@ body[data-state="play"] #bg{ animation-play-state:paused; }
   font-size:clamp(90px,22vw,150px); text-shadow:0 2px 18px rgba(0,0,0,.7);
 }
 #song-countdown[hidden]{ display:none; }
+
+/* Large Android touch panels often have limited graphics hardware. */
+.large-touch-screen #bg, .large-touch-screen .zj-a, .large-touch-screen .zj-b{
+  animation:none;
+}
+.large-touch-screen .tempo-panel{ backdrop-filter:none; }
