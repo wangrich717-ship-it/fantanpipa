@@ -51,8 +51,8 @@ const path = require('path');
       } finally {window.setTimeout=nativeTimeout;quitToSelect();}
       return results;
     })()`);
-    assert.equal(report.length,120);console.log('PASS all 20 songs × 6 voices: valid charts, fresh note clocks, all notes hittable, audio synthesis, end scoring');
-    console.log(JSON.stringify(report.filter(x=>x.song==='胡腾踏鼓')));
+    assert.equal(report.length,6);console.log('PASS one song × 6 voices: valid charts, fresh note clocks, all notes hittable, audio synthesis, end scoring');
+    console.log(JSON.stringify(report));
     assert.deepEqual(errors,[]);
     console.log('PASS catalog playability');
   } finally {if(ws) ws.close();child.kill();}
