@@ -687,3 +687,7 @@ body[data-state="play"] #bg{ animation-play-state:paused; }
   animation:none;
 }
 .large-touch-screen .tempo-panel{ backdrop-filter:none; }
+
+.lite-rendering #bg, .lite-rendering .zj-a, .lite-rendering .zj-b{ animation:none; }
+.lite-rendering #dancer{ will-change:auto; }
+.lite-rendering #dancer-img{ filter:none; }

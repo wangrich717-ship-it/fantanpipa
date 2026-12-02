@@ -716,16 +716,28 @@ let W = 0, H = 0, DPR = 1;
 let laneX = [0,0,0,0], laneW = 0, judgeY = 0, topY = 0;
 const noteSpriteCache = new Map();
 
+const requestedLite = /(?:^|[?&])quality=lite(?:&|$)/.test(location.search);
+let detectedSlow = false;
+let liteRendering = false;
+let delayedFrames = 0;
+
 function resize(){
   W = window.innerWidth; H = window.innerHeight;
+  const android = /Android/i.test(navigator.userAgent);
+  liteRendering = requestedLite || detectedSlow || (W > 760 && (android || navigator.maxTouchPoints > 0));
+  document.body.classList.toggle('lite-rendering', liteRendering);
+  // Only the central lanes move. Keep coordinates in viewport CSS pixels for input.
+  const stageWidth = liteRendering ? Math.min(W, 720) : W;
+  const stageLeft = (W - stageWidth) / 2;
   const rawDpr = Math.min(W <= 760 ? 1.5 : 2, window.devicePixelRatio || 1);
-  const safeDpr = Math.sqrt(MAX_CANVAS_PIXELS / Math.max(1, W * H));
+  const safeDpr = Math.sqrt((liteRendering ? 360000 : MAX_CANVAS_PIXELS) / Math.max(1, stageWidth * H));
   // Do not impose a DPR floor: 4K/8K panels must still respect the pixel budget.
   DPR = Math.min(rawDpr, safeDpr);
-  canvas.width = Math.max(1, Math.round(W * DPR));
+  canvas.width = Math.max(1, Math.round(stageWidth * DPR));
   canvas.height = Math.max(1, Math.round(H * DPR));
-  canvas.style.width = W + 'px'; canvas.style.height = H + 'px';
-  ctx2d.setTransform(DPR, 0, 0, DPR, 0, 0);
+  canvas.style.left = stageLeft + 'px';
+  canvas.style.width = stageWidth + 'px'; canvas.style.height = H + 'px';
+  ctx2d.setTransform(DPR, 0, 0, DPR, -stageLeft * DPR, 0);
   const field = Math.min(560, W * 0.92);
   laneW = field / 4;
   const left = (W - field) / 2;
@@ -807,6 +819,7 @@ function getNoteSprite(lane, long){
    粒子与文字
    ============================================================ */
 function burst(x, y, lane, n){
+  if (liteRendering) return;
   const particleLimit = LOW_MEMORY ? 54 : 120;
   n = Math.min(n, Math.max(0, particleLimit - G.particles.length));
   for (let i = 0; i < n; i++){
@@ -893,9 +906,11 @@ function adoptAudioClock(){
 function schedulerTick(){
   if (G.state !== 'play') return;
   adoptAudioClock();
-  const ahead = songNow() + 0.18;
+  const now = songNow();
+  const ahead = now + (liteRendering ? 0.36 : 0.18);
   while (G.useAudioClock && G.evPtr < G.events.length && G.events[G.evPtr].t < ahead){
     const e = G.events[G.evPtr++];
+    if (e.t < now - 0.08) continue; // Drop stale audio after a stall instead of playing a burst.
     if (e.type === 'note') Audio2.playNote(G.voice || G.song.voice, e.t, e.freq, 0.5, e.duration, e.polyphony);
     else if (e.type === 'drum') Audio2.drum(e.t, e.accent);
     else if (e.type === 'bell') Audio2.bell(e.t, e.g || 0.06);
@@ -969,7 +984,12 @@ function updateHUD(){
 let lastFrame = performance.now();
 let lastDancerFilterEnergy = -1;
 function frame(now){
-  const dt = Math.min(0.05, (now - lastFrame) / 1000);
+  const gap = now - lastFrame;
+  if (!liteRendering && G.state === 'play' && !document.hidden && gap < 250){
+    delayedFrames = Math.max(0, delayedFrames + (gap > 28 ? 1 : -1));
+    if (delayedFrames >= 16){ detectedSlow = true; resize(); }
+  } else { delayedFrames = 0; }
+  const dt = Math.min(0.05, gap / 1000);
   lastFrame = now;
   ctx2d.clearRect(0, 0, W, H);
   const t = songNow();
@@ -977,7 +997,7 @@ function frame(now){
 
   /* ---- 浮尘 ---- */
   ctx2d.save();
-  for (const d of G.dust){
+  if (!liteRendering) for (const d of G.dust){
     d.y -= d.vy * dt; d.sway += dt * 0.7;
     if (d.y < -8){ d.y = H + 8; d.x = Math.random() * W; }
     ctx2d.globalAlpha = d.a;
@@ -1019,7 +1039,7 @@ function frame(now){
     ctx2d.strokeStyle = 'rgba(232,163,61,0.72)';
     ctx2d.lineWidth = 1.6;
     ctx2d.shadowColor = 'rgba(232,163,61,0.8)';
-    ctx2d.shadowBlur = 10 + G.ripple * 26;
+    ctx2d.shadowBlur = liteRendering ? 0 : 10 + G.ripple * 26;
     ctx2d.beginPath();
     for (let x = fieldL; x <= fieldR; x += 6){
       const y = judgeY + Math.sin(x * 0.05 + now * 0.012) * (1.2 + G.ripple * 5);
@@ -1036,7 +1056,7 @@ function frame(now){
       ctx2d.translate(laneX[i], judgeY);
       ctx2d.globalAlpha = 0.35 + flash * 0.65;
       ctx2d.shadowColor = LANE_COLORS[i];
-      ctx2d.shadowBlur = flash * 30;
+      ctx2d.shadowBlur = liteRendering ? 0 : flash * 30;
       ctx2d.strokeStyle = LANE_COLORS[i];
       ctx2d.lineWidth = 1.4;
       ctx2d.beginPath(); ctx2d.ellipse(0, 0, laneW * 0.30, 9, 0, 0, Math.PI * 2); ctx2d.stroke();
@@ -1055,7 +1075,7 @@ function frame(now){
       for (const n of G.notes){
         if (n.judged && t - n.t > 0.3) continue;
         const prog = 1 - (n.t - t) / travel;   // 0→1 落到弦上
-        if (prog < -0.05) continue;
+        if (prog < -0.05) break; // Notes are sorted by arrival time.
         let y, alpha = 1;
         if (!n.judged){
           y = topY + (judgeY - topY) * prog;
@@ -1110,7 +1130,7 @@ function frame(now){
       ctx2d.save();
       ctx2d.globalAlpha = Math.min(1, p.life * 2);
       ctx2d.fillStyle = p.color;
-      ctx2d.shadowColor = p.color; ctx2d.shadowBlur = 14;
+      ctx2d.shadowColor = p.color; ctx2d.shadowBlur = liteRendering ? 0 : 14;
       ctx2d.font = `${26 + (1 - p.life) * 6}px "Kaiti SC","STKaiti","KaiTi",serif`;
       ctx2d.textAlign = 'center'; ctx2d.textBaseline = 'middle';
       ctx2d.fillText(p.text, p.x, p.y - (1 - p.life) * 34);
@@ -1130,11 +1150,11 @@ function frame(now){
   const bob = Math.sin(now * 0.0011) * (6 + e * 8);
   G.comboScale += (1 - G.comboScale) * Math.min(1, dt * 8);
   const mobile = W <= 760;
-  dancer.style.transform = mobile
+  if (!liteRendering) dancer.style.transform = mobile
     ? `translate(50%,-50%) rotate(${sway}deg) translateY(${bob}px) scale(${1 + e * 0.05})`
     : `translateY(-52%) rotate(${sway}deg) translateY(${bob}px) scale(${1 + e * 0.05})`;
   // Updating an image filter every frame forces unnecessary raster work on phones.
-  if (Math.abs(e - lastDancerFilterEnergy) >= 0.04){
+  if (!liteRendering && Math.abs(e - lastDancerFilterEnergy) >= 0.04){
     dancer.style.filter = `brightness(${0.72 + e * 0.4}) saturate(${0.82 + e * 0.35})`;
     lastDancerFilterEnergy = e;
   }
