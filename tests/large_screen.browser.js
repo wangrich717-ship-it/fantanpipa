@@ -27,8 +27,8 @@ const path = require('path');
       await call('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:2,mobile:false});
       const metrics=await evaluate(`resize();({pixels:canvas.width*canvas.height, cssWidth:W, cssHeight:H, stageWidth:canvas.getBoundingClientRect().width, lite:liteRendering})`);
       assert.ok(metrics.pixels<=1202000,'大屏绘制像素超限: '+JSON.stringify(metrics));
+      assert.equal(metrics.lite,true);
       if(width>1000){
-        assert.equal(metrics.lite,true);
         assert.equal(metrics.stageWidth,720);
         assert.ok(metrics.pixels<=361000);
         console.log(width+' × '+height+': '+metrics.pixels+' animated pixels');
@@ -45,12 +45,10 @@ const path = require('path');
     })()`);
     assert.ok(notes.cacheSize<=8&&notes.cacheSize>0);
     assert.equal(notes.gradients,0,'每帧应复用预绘制音符');
-    // Simulate slow frames on a device whose touch capability was not reported.
+    // A non-touch desktop also gets lite rendering immediately at the plain URL.
     await call('Emulation.setTouchEmulationEnabled',{enabled:false});
     await call('Emulation.setDeviceMetricsOverride',{width:1920,height:1080,deviceScaleFactor:1,mobile:false});
-    assert.equal(await evaluate(`resize();const savedRAF=requestAnimationFrame;
-      try{window.requestAnimationFrame=()=>0;for(let i=0;i<20;i++){const n=performance.now();lastFrame=n-40;frame(n);}}
-      finally{window.requestAnimationFrame=savedRAF;}liteRendering`),true);
+    assert.equal(await evaluate(`resize();document.body.classList.contains('lite-rendering')`),true);
     const hits=await evaluate(`G.useAudioClock=false;
       [0,1,2,3].map(lane=>{
         const note=G.notes.find(n=>!n.judged && n.lane===lane);

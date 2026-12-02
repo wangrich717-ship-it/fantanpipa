@@ -716,15 +716,10 @@ let W = 0, H = 0, DPR = 1;
 let laneX = [0,0,0,0], laneW = 0, judgeY = 0, topY = 0;
 const noteSpriteCache = new Map();
 
-const requestedLite = /(?:^|[?&])quality=lite(?:&|$)/.test(location.search);
-let detectedSlow = false;
-let liteRendering = false;
-let delayedFrames = 0;
+const liteRendering = true;
 
 function resize(){
   W = window.innerWidth; H = window.innerHeight;
-  const android = /Android/i.test(navigator.userAgent);
-  liteRendering = requestedLite || detectedSlow || (W > 760 && (android || navigator.maxTouchPoints > 0));
   document.body.classList.toggle('lite-rendering', liteRendering);
   // Only the central lanes move. Keep coordinates in viewport CSS pixels for input.
   const stageWidth = liteRendering ? Math.min(W, 720) : W;
@@ -985,10 +980,6 @@ let lastFrame = performance.now();
 let lastDancerFilterEnergy = -1;
 function frame(now){
   const gap = now - lastFrame;
-  if (!liteRendering && G.state === 'play' && !document.hidden && gap < 250){
-    delayedFrames = Math.max(0, delayedFrames + (gap > 28 ? 1 : -1));
-    if (delayedFrames >= 16){ detectedSlow = true; resize(); }
-  } else { delayedFrames = 0; }
   const dt = Math.min(0.05, gap / 1000);
   lastFrame = now;
   ctx2d.clearRect(0, 0, W, H);
